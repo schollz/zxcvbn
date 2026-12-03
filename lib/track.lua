@@ -125,17 +125,36 @@ function Track:init()
   params:add_binary(self.id.."midi_cc_enable", "enable cc", "toggle",0)
   params:add_number(self.id.."midi_cc_number","cc number",0,127,0)
   params:add_number(self.id.."midi_cc","cc value(j)",0,127,0)
-
+  params:add_binary(self.id.."midi_panic","panic!")
+  params:set_action(self.id.."midi_panic",function()
+    print("oh fuck!")
+    self:midi_panic()
+  end)
   -- Passersby stuff
   params:add_option(self.id.."envelope_type","envelope type",{"lpg","sustain"},1)
 
 
   -- oilcan stuff
-  params:add_number(self.id.."select_timbre","timbre",1,OILCAN_NUM_TIMBERS,1)
+  params:add_option(self.id.."select_timbre","timbre",{0,1,2,3,4,5,6},1)
   params:set_action(self.id.."select_timbre",function()
+  
     -- rerun show/hiding
     self:select(self.selected)
   end)
+
+  params:add_binary(self.id..'copy_timbre','copy timbre')
+  params:set_action(self.id..'copy_timbre',function()
+    for _,v in ipairs(params_menu_oilcan) do 
+      params_oilcan_clipboard[v.id] = params:get(self.id..v.id..'_'..params:get(self.id..'select_timbre'))
+    end
+  end)
+	params:add_binary(self.id..'paste_timbre','paste timbre')
+  params:set_action(self.id..'paste_timbre',function()
+    for _,v in ipairs(params_menu_oilcan) do 
+      params:set(self.id..v.id..'_'..params:get(self.id..'select_timbre'),params_oilcan_clipboard[v.id]) 
+    end
+  end)
+  
   params:add_binary(self.id..'trig','trig')
 	params:set_action(self.id..'trig', function()
       local d = params:get(self.id.."select_timbre") 
@@ -158,6 +177,7 @@ function Track:init()
     {id = 'gain',	name = 'gain',	min = 0,	max = 10,	default = 1,	units = 'x'},
     {id = 'routing',	name = 'routing',	min = 0,	max = 1,	default = 0.1,	k = 0},	
   }
+  params_oilcan_clipboard = {}
   --create all params for oilcan
   for j=1,OILCAN_NUM_TIMBERS do
     for _,pram in ipairs(params_menu_oilcan) do    
@@ -400,12 +420,12 @@ function Track:init()
   self.params["crow"]={"crow_type","crow_gate","attack","gate_note","release","crow_sustain","crow_slew"}
   self.params["jf"]={"jf_type"} -- jf options to come
   self.params["wsyn"]={"wsyn_type"} -- wsyn options to come
-  self.params["midi"]={"midi_ch","gate_note","midi_dev","midi_cc_number","midi_cc","midi_cc_enable"} 
+  self.params["midi"]={"midi_ch","gate_note","midi_dev","midi_cc_number","midi_cc","midi_cc_enable","midi_panic"} 
   self.params["mx.synths"]={"crow_slew","db","monophonic_release","gate_note","filter","db_sub","attack","pan","release","compressing","compressible","mx_synths","mod1","mod2","mod3","mod4","db_sub","send_reverb","send_delay"}
   self.params["dx7"]={"db","monophonic_release","gate_note","filter","attack","pan","release","compressing","compressible","dx7_preset","send_reverb","send_delay"}
   self.params["softcut"]={"sc","sc_sync","get_onsets","gate","pitch","play_through","sample_file","sc_level","sc_pan","sc_rec_level","sc_rate","sc_loop_end"}
   self.params["zassersby"]={"crow_slew","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","gate_note","monophonic_release","db","send_reverb","send_delay","pan"}
-  self.params["oilcan"]={"decimate","target_file","save_kit","save_new","load_kit","monophonic_release","db","send_reverb","send_delay","pan","oil_release","filter"} --define params that are common for all timbers of oilcan, except select timbre.
+  self.params["oilcan"]={"decimate","target_file","save_kit","save_new","load_kit","monophonic_release","db","send_reverb","send_delay","pan","oil_release","filter",'paste_timbre','copy_timbre'} --define params that are common for all timbers of oilcan, except select timbre.
 
   params:add_option(self.id.."lfo_shape","lfo shape", self.lfo_shape_options,1)
   params:set_action(self.id.."lfo_shape",function(x)
@@ -467,6 +487,7 @@ function Track:init()
     z=function(x,v) if v==nil then self.lfos["z"]:stop() end;params:set(self.id.."send_reverb",x/100) end,
     Z=function(x,v) if v==nil then self.lfos["Z"]:stop() end;params:set(self.id.."send_delay",x/100) end,
     y=function(x,v) if v==nil then self.lfos["y"]:stop() end;params:set(self.id.."transpose",x) end,
+    v=function(x,v) if v==nil then self.lfos["v"]:stop() end;params:set(self.id.."db",util.clamp(x,-48,12)) end,
     N=function(x,v) 
       if v==nil then self.lfos["N"]:stop() end
       params:set(self.id.."crow_slew",util.clamp(x,0,1000)) 
@@ -528,6 +549,8 @@ end,shift_updown=function(d)
     params:delta(self.id.."sc",d)
   elseif params:get(self.id.."track_type")==TYPE_ZASSERSBY then
     params:delta(self.id.."envelope_type",d)
+  elseif params:get(self.id.."track_type")==TYPE_OILCAN then
+    params:delta(self.id.."target_file",d)
   end
 end,
 
@@ -598,7 +621,7 @@ self.play_fn[TYPE_MXSAMPLES]={
     end
     local folder=_path.audio.."mx.samples/"..params:string(self.id.."mx_sample") -- TODO: choose from option
     local note=d.note_to_emit+params:get(self.id.."pitch")
-    print("mods.v",mods.v)
+    --print("mods.v",mods.v)
     local velocity=util.clamp(util.linlin(-48,12,0,127,params:get(self.id.."db")+(mods.v or 0)),1,127)
     local amp=util.dbamp(params:get(self.id.."db")+(mods.v or 0))
     local pan=params:get(self.id.."pan")
@@ -734,7 +757,7 @@ self.play_fn[TYPE_OILCAN]={
     end,
   preview=function(d)
     local p = d
-    print(p)
+    --print(p)
     if d ==nil then
       do return end
     end
@@ -821,7 +844,7 @@ self.play_fn[TYPE_CROW]={
   last_note=0,
   note_off=function(d,mods) --In tests it appears this function is never be called, maybe redundant?
     local gate_mode = params:get(self.id.."crow_gate")
-    print("note off")
+    --print("note off")
     local note=d.note_to_emit+params:get(self.id.."pitch")
     if self.play_fn[TYPE_CROW].last_note~=note then 
       do return end 
@@ -833,7 +856,7 @@ self.play_fn[TYPE_CROW]={
       crow.output[i+1].action=crow_asl
       crow.output[i+1]()
     else
-      print("gate off")
+      --print("gate off")
       crow.output[i+1].volts=0
     end
   end,
@@ -873,7 +896,7 @@ self.play_fn[TYPE_CROW]={
         crow.output[i+1].volts=0
         local crow_trigger=string.format("times(%1.0f,{to(%3.3f,%3.3f,logarithmic), to(%3.3f,%3.3f,exponential), to(0,%3.3f)})",mods.x,params:get(self.id.."crow_sustain"),2/1000,params:get(self.id.."crow_sustain"),duration/10,2/1000)
         local crow_asl = string.format("times(%1.0f,{to(%3.3f,%3.3f,logarithmic), to(%3.3f,%3.3f,exponential), to(0,%3.3f)})",mods.x,level,params:get(self.id.."attack")/1000,params:get(self.id.."crow_sustain"),duration,params:get(self.id.."release")/1000)
-        print(crow_asl)
+        --print(crow_asl)
      
         if gate_mode == 1 then
           crow.output[i+1].action=crow_asl
@@ -1005,6 +1028,8 @@ function Track:description()
     s=s..string.format(" (%s)",params:string(self.id.."sc"))
   elseif params:get(self.id.."track_type")==TYPE_ZASSERSBY then
     s=s..string.format(" (%s)",params:string(self.id.."envelope_type"))
+  elseif params:get(self.id.."track_type")==TYPE_OILCAN then
+    s=s..string.format(" (%s)",params:string(self.id.."target_file"))
   end
   return s
 end
@@ -1045,6 +1070,15 @@ function Track:resetlfos()
       self.lfos[k]:stop()
     end
   end  
+end
+
+--midi panic function!
+function Track:midi_panic()
+  for i=0,127,1 do 
+    midi_device[params:get(self.id.."midi_dev")].note_off(i,0,params:get(self.id.."midi_ch"))
+  end
+  
+  --send midi note off for all notes in existence!
 end
 --oilcan functions
 function Track:oilcan_save_kit(path)
