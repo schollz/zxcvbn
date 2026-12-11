@@ -678,7 +678,10 @@ function stop_all(sync_receive)
   dev_list_temp = {} --temp array
 end
 
-
+-- the message box inverts its text with DIFFERENCE, which is blend mode 13 before norns 250530
+-- and 12 from then on (norns PR #1809 renumbered the modes; on older norns the name
+-- "difference" pointed at the wrong mode, so the number is chosen here)
+local BLEND_DIFFERENCE=(tonumber(norns.version.update) or 0)>=250530 and 12 or 13
 function draw_message()
   if show_message_clock~=nil and show_message_text~=nil and show_message_clock>0 and show_message_text~="" then
     show_message_clock=show_message_clock-1
@@ -701,14 +704,14 @@ function draw_message()
       screen.rect(x-w/2,y,w*(show_message_progress/100)+2,9)
       screen.level(math.floor(screen_fade_in*2/3))
       screen.fill()
-      screen.blend_mode(0)
+      screen.blend_mode(BLEND_DIFFERENCE)
     else
       -- screen.update()
       screen.blend_mode(13)
       screen.rect(x-w/2,y,w+2,9)
       screen.level(math.floor(screen_fade_in*2/3))
       screen.fill()
-      screen.blend_mode(0)
+      screen.blend_mode(BLEND_DIFFERENCE)
       screen.level(0)
       screen.rect(x-w/2,y,w+2,10)
       screen.stroke()
